@@ -47,7 +47,10 @@ async function runWithConcurrency(items, worker, concurrency) {
      count    : 年間の支払回数
      exMonths : 権利落ち（＝権利確定）の月。[3, 9] のような配列
      history  : [{date, val}] 新しい順
+     irregular: [文字列] イレギュラーらしい点（金額の計算はそのまま。印を付けて知らせるだけ）
+     yearly   : [{y, val, items:[{val, recent}]}] 暦年ごとの1株配当（権利落ち日の年で集計、新しい順・最大 YEARLY_MAX 年）
 */
+const YEARLY_MAX = 10;
 const HISTORY_MAX = 24;
 
 function yahooSymbol(code, market) {
@@ -90,7 +93,7 @@ async function fetchDividend(code, market) {
   if (!result) throw new Error('no result field in response');
 
   const divEvents = result.events && result.events.dividends;
-  if (!divEvents) return { val: 0, count: 0, exMonths: [], history: [] }; // 配当イベントが無い＝無配と確定
+  if (!divEvents) return { val: 0, count: 0, exMonths: [], history: [], yearly: [], irregular: [] }; // 配当イベントが無い＝無配と確定
 
   const all = [];
   Object.values(divEvents).forEach(ev => {
@@ -100,9 +103,20 @@ async function fetchDividend(code, market) {
     all.push({ ts, date: new Date(ts * 1000).toISOString().slice(0, 10), val: amount });
   });
   all.sort((a, b) => b.ts - a.ts); // 新しい順
-  if (!all.length) return { val: 0, count: 0, exMonths: [], history: [] };
+  if (!all.length) return { val: 0, count: 0, exMonths: [], history: [], yearly: [], irregular: [] };
 
-  const freq = inferFrequency(all);
+  // 回数変更の判定：直近6回ぶんの間隔と、その前の間隔で回数の判断が違えば、直近を採用して印を付ける
+  // （6回ぶん＝間隔5つの中央値を見るので、特別配当が1回まぎれても判断はぶれない）
+  const irregular = [];
+  let freq = inferFrequency(all);
+  if (all.length >= 10) {
+    const recent = inferFrequency(all.slice(0, 6));
+    const older = inferFrequency(all.slice(6, 14));
+    if (recent !== older) {
+      freq = recent;
+      irregular.push(`配当の回数が変わったようです（年${older}回→年${recent}回）。直近の年${recent}回で計算しています。`);
+    }
+  }
   const take = Math.min(freq, all.length);
 
   // 年間配当 = 直近 freq 回ぶんの実績合計。
@@ -112,6 +126,28 @@ async function fetchDividend(code, market) {
   for (let i = 0; i < take; i++) sum += all[i].val;
   const val = Math.round(sum * 10000) / 10000;
 
+  // いつもと違う時期の配当：直近1年に、いつもの間隔の半分未満で払われた回がある
+  let offIdx = -1;
+  if (freq <= 4 && all.length >= 3) {
+    const normal = 365 / freq;
+    const yearAgo = all[0].ts - 365 * 24 * 3600;
+    for (let i = 0; i < all.length - 1 && all[i].ts > yearAgo; i++) {
+      const gap = (all[i].ts - all[i + 1].ts) / (24 * 3600);
+      if (gap < normal * 0.5) {
+        offIdx = i;
+        irregular.push(`いつもと違う時期の配当があります（${all[i].date} ${all[i].val}）。特別配当の可能性があり、年間配当に含まれています。`);
+        break;
+      }
+    }
+  }
+  // 金額の急な変化：直近の回が、1年前の同じ回より5割以上増えた／3割以上減った
+  if (all.length > freq && offIdx !== 0) {  // 直近の回が時期違いとして印済みなら重ねて出さない
+    const now = all[0].val, before = all[freq].val;
+    if (before > 0 && (now >= before * 1.5 || now <= before * 0.7)) {
+      irregular.push(`直近の配当が1年前の同じ回から大きく変わっています（${before}→${now}）。記念配当・特別配当や、増配・減配の可能性があります。`);
+    }
+  }
+
   // 権利確定の月（直近1年ぶんの権利落ち日が何月か）
   const exMonths = Array.from(new Set(all.slice(0, take).map(x => parseInt(x.date.slice(5, 7), 10))))
     .filter(m => m >= 1 && m <= 12)
@@ -120,7 +156,24 @@ async function fetchDividend(code, market) {
   const history = all.slice(0, HISTORY_MAX)
     .map(x => ({ date: x.date, val: Math.round(x.val * 10000) / 10000 }));
 
-  return { val, count: freq, exMonths, history };
+  // 過去の配当（暦年ごと）。今年から YEARLY_MAX 年さかのぼり、配当が無かった年は空で埋める
+  // items は1回ごとの金額（古い順）。recent は「いまの年間配当の計算に使っている回」かどうか
+  const recentTs = new Set(all.slice(0, take).map(x => x.ts));
+  const byYear = {};
+  all.forEach(x => {
+    const y = parseInt(x.date.slice(0, 4), 10);
+    (byYear[y] = byYear[y] || []).push({ val: Math.round(x.val * 10000) / 10000, recent: recentTs.has(x.ts), ts: x.ts });
+  });
+  const thisYear = new Date().getFullYear();
+  const oldest = Math.min(...Object.keys(byYear).map(Number));
+  const yearly = [];
+  for (let y = thisYear; y > thisYear - YEARLY_MAX && y >= oldest; y--) {
+    const items = (byYear[y] || []).sort((p, q) => p.ts - q.ts).map(({ val, recent }) => ({ val, recent }));
+    const val = Math.round(items.reduce((t, i) => t + i.val, 0) * 10000) / 10000;
+    yearly.push({ y, val, items });
+  }
+
+  return { val, count: freq, exMonths, history, yearly, irregular };
 }
 
 /* ── 為替：Yahoo Finance の USDJPY=X（1ドル何円か） ── */
@@ -158,6 +211,8 @@ exports.handler = async function(event) {
     const exMonths = {};
     const counts = {};
     const history = {};
+    const yearly = {};
+    const irregular = {};
     const errors = {};
     const maxAttempts = 3;
     const concurrency = 8;
@@ -170,6 +225,8 @@ exports.handler = async function(event) {
         counts[code] = r.count;
         if (r.exMonths && r.exMonths.length) exMonths[code] = r.exMonths;
         if (r.history && r.history.length) history[code] = r.history;
+        yearly[code] = r.yearly || [];
+        irregular[code] = r.irregular || [];
       } catch (e) {
         errors[code] = e.message;
       }
@@ -180,7 +237,7 @@ exports.handler = async function(event) {
       try { fxRate = await withRetry(() => fetchFx(), 2, deadline); } catch (e) { errors.__fx = e.message; }
     }
 
-    return { statusCode: 200, headers, body: JSON.stringify({ dividends, exMonths, counts, history, errors, fxRate }) };
+    return { statusCode: 200, headers, body: JSON.stringify({ dividends, exMonths, counts, history, yearly, irregular, errors, fxRate }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ error: e.message }) };
   }
