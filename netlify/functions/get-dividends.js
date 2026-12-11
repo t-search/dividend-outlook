@@ -123,6 +123,24 @@ async function fetchDividend(code, market) {
   return { val, count: freq, exMonths, history };
 }
 
+/* ── 為替：Yahoo Finance の USDJPY=X（1ドル何円か） ── */
+async function fetchFx() {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/USDJPY%3DX?interval=1d&range=5d';
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': '*/*',
+      'Referer': 'https://finance.yahoo.com'
+    }
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const meta = data && data.chart && data.chart.result && data.chart.result[0] && data.chart.result[0].meta;
+  const v = meta && parseFloat(meta.regularMarketPrice);
+  if (!v || isNaN(v)) throw new Error('no fx price');
+  return Math.round(v * 100) / 100;
+}
+
 exports.handler = async function(event) {
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -135,7 +153,7 @@ exports.handler = async function(event) {
   }
 
   try {
-    const { codes } = JSON.parse(event.body || '{}');
+    const { codes, fx } = JSON.parse(event.body || '{}');
     const dividends = {};
     const exMonths = {};
     const counts = {};
@@ -157,7 +175,12 @@ exports.handler = async function(event) {
       }
     }, concurrency);
 
-    return { statusCode: 200, headers, body: JSON.stringify({ dividends, exMonths, counts, history, errors }) };
+    let fxRate = null;
+    if (fx) {
+      try { fxRate = await withRetry(() => fetchFx(), 2, deadline); } catch (e) { errors.__fx = e.message; }
+    }
+
+    return { statusCode: 200, headers, body: JSON.stringify({ dividends, exMonths, counts, history, errors, fxRate }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ error: e.message }) };
   }
