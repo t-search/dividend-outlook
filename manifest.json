@@ -1,6 +1,6 @@
 {
   "name": "配当アウトルック",
-  "short_name": "配当アウトルック",
+  "short_name": "配当outlook",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f1115",
