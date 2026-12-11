@@ -37,70 +37,46 @@ async function runWithConcurrency(items, worker, concurrency) {
   await Promise.all(pool);
 }
 
-/* ── 日本株：IRBANKの配当データファイルを利用 ── */
-async function fetchFollow(url, options, maxRedirects) {
-  let currentUrl = url;
-  for (let i = 0; i <= maxRedirects; i++) {
-    const res = await fetch(currentUrl, Object.assign({}, options, { redirect: 'manual' }));
-    if ([301, 302, 303, 307, 308].indexOf(res.status) !== -1) {
-      const loc = res.headers.get('location');
-      if (!loc) return res;
-      currentUrl = new URL(loc, currentUrl).toString();
-      continue;
-    }
-    return res;
-  }
-  throw new Error('too many redirects');
+/* ── 配当データ：Yahoo Finance の配当イベント（実績）を利用 ──
+   日本株・米国株とも同じ経路を使う。日本株はコードの末尾に .T を付ける（例: 2914 → 2914.T）。
+   「配当ポートフォリオ」はIRBANK（会社予想を含む年度ベース）を使っており、
+   こちらは実績ベース。意図的に別の情報源にしてあるので、2つを見比べられる。
+
+   戻り値:
+     val      : 年間配当（1株あたり。日本株は円、米国株はドル）
+     count    : 年間の支払回数
+     exMonths : 権利落ち（＝権利確定）の月。[3, 9] のような配列
+     history  : [{date, val}] 新しい順
+*/
+const HISTORY_MAX = 24;
+
+function yahooSymbol(code, market) {
+  const c = String(code == null ? '' : code).trim();
+  if (!c) return c;
+  // 日本株は .T を付ける（すでに付いていればそのまま）
+  if (market !== 'us' && !/\.[A-Za-z]+$/.test(c)) return c + '.T';
+  return c;
 }
 
-const JP_HISTORY_YEARS = 6;
-
-// 戻り値: { val: 一株配当（円）, month: 決算月（1-12、取得できなければnull）, history: [{period,val,note}] 新しい順 }
-// 配当データが無い場合は val:0 を返す（確定値）。通信エラー・想定外の応答の場合は例外を投げる（呼び出し側でリトライ対象）。
-async function fetchDividendJp(code) {
-  const url = `https://f.irbank.net/files/${code}/fy-stock-dividend.json`;
-  const res = await fetchFollow(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': 'application/json,text/plain,*/*',
-      'Accept-Language': 'ja,en;q=0.8',
-      'Referer': 'https://irbank.net/'
-    }
-  }, 5);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  const item = data && data.item;
-  if (!item) throw new Error('no item field in response');
-
-  // キーは "YYYY/MM" 形式。MM部分がそのまま決算月。
-  const years = Object.keys(item).sort(); // 昇順（古い→新しい）
-  let month = null;
-  if (years.length) {
-    const m = parseInt((years[years.length - 1].split('/')[1] || ''), 10);
-    if (!isNaN(m)) month = m;
+// 支払い間隔から年間の支払回数を推定する（毎月12・四半期4・半期2・年1）
+function inferFrequency(all) {
+  const sample = all.slice(0, 8); // 直近最大8回ぶんの間隔を見る
+  const gaps = [];
+  for (let i = 0; i < sample.length - 1; i++) {
+    gaps.push((sample[i].ts - sample[i + 1].ts) / (24 * 3600));
   }
-
-  // 新しい年度から順に、有効な一株配当（数値）と備考（予想など）を集める
-  const history = [];
-  let val = 0;
-  let valSet = false;
-  for (let i = years.length - 1; i >= 0 && history.length < JP_HISTORY_YEARS; i--) {
-    const period = years[i];
-    const row = item[period];
-    const raw = Array.isArray(row) ? row[0] : row['0'];
-    const v = parseFloat(raw);
-    if (isNaN(v)) continue;
-    const note = (!Array.isArray(row) && row['備考']) ? String(row['備考']) : '';
-    history.push({ period, val: v, note });
-    if (!valSet && v > 0) { val = v; valSet = true; }
-  }
-  return { val, month, history };
+  if (!gaps.length) return 1;
+  gaps.sort((a, b) => a - b);
+  const medianGap = gaps[Math.floor(gaps.length / 2)];
+  if (medianGap <= 45) return 12;
+  if (medianGap <= 135) return 4;
+  if (medianGap <= 270) return 2;
+  return 1;
 }
 
-/* ── 米国株：Yahoo Financeの配当イベント（実績）を利用 ── */
-// 戻り値: { val: 直近12ヶ月の一株配当合計（ドル）, count: 直近1年の配当回数, history: [{date,val}] 新しい順（最大16件） }
-async function fetchDividendUs(code) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${code}?interval=1d&range=6y&events=div`;
+async function fetchDividend(code, market) {
+  const symbol = yahooSymbol(code, market);
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1mo&range=15y&events=div`;
   const res = await fetch(url, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -114,41 +90,37 @@ async function fetchDividendUs(code) {
   if (!result) throw new Error('no result field in response');
 
   const divEvents = result.events && result.events.dividends;
-  if (!divEvents) return { val: 0, count: 0, history: [] }; // 配当イベントが無い＝無配と確定
+  if (!divEvents) return { val: 0, count: 0, exMonths: [], history: [] }; // 配当イベントが無い＝無配と確定
 
   const all = [];
   Object.values(divEvents).forEach(ev => {
     const amount = parseFloat(ev && ev.amount);
     const ts = ev && (ev.date != null ? ev.date : null);
     if (isNaN(amount) || amount <= 0 || ts == null) return;
-    const d = new Date(ts * 1000);
-    all.push({ ts, date: d.toISOString().slice(0, 10), val: Math.round(amount * 100) / 100 });
+    all.push({ ts, date: new Date(ts * 1000).toISOString().slice(0, 10), val: amount });
   });
   all.sort((a, b) => b.ts - a.ts); // 新しい順
-  const history = all.slice(0, 16).map(({ date, val }) => ({ date, val }));
+  if (!all.length) return { val: 0, count: 0, exMonths: [], history: [] };
 
-  if (!all.length) return { val: 0, count: 0, history };
+  const freq = inferFrequency(all);
+  const take = Math.min(freq, all.length);
 
-  // 年間配当額 = 直近の1回あたり配当額 × 年間支払回数。
-  // 「直近12ヶ月の実績合計」だと集計ウィンドウの端で支払いが1回落ちるだけで見かけ上「減配」になってしまうため、
-  // 直近数回の支払い間隔から支払い頻度（毎月/四半期/半期/年1回）を推定し、それに最新の1回分の金額を掛けて算出する。
-  const sample = all.slice(0, 8); // 直近最大8回ぶんの間隔を見る
-  const gaps = [];
-  for (let i = 0; i < sample.length - 1; i++) {
-    gaps.push((sample[i].ts - sample[i + 1].ts) / (24 * 3600));
-  }
-  let freq = 1;
-  if (gaps.length) {
-    gaps.sort((a, b) => a - b);
-    const medianGap = gaps[Math.floor(gaps.length / 2)];
-    if (medianGap <= 45) freq = 12;
-    else if (medianGap <= 135) freq = 4;
-    else if (medianGap <= 270) freq = 2;
-    else freq = 1;
-  }
-  const latest = all[0].val;
-  const val = Math.round(latest * freq * 100) / 100;
-  return { val, count: freq, history };
+  // 年間配当 = 直近 freq 回ぶんの実績合計。
+  // 「直近1回 × 回数」だと、中間と期末で金額が違う日本株（例：中間40円・期末45円＝85円）が
+  // 40×2＝80円になってしまうため、実際の支払い額を合計する。
+  let sum = 0;
+  for (let i = 0; i < take; i++) sum += all[i].val;
+  const val = Math.round(sum * 10000) / 10000;
+
+  // 権利確定の月（直近1年ぶんの権利落ち日が何月か）
+  const exMonths = Array.from(new Set(all.slice(0, take).map(x => parseInt(x.date.slice(5, 7), 10))))
+    .filter(m => m >= 1 && m <= 12)
+    .sort((a, b) => a - b);
+
+  const history = all.slice(0, HISTORY_MAX)
+    .map(x => ({ date: x.date, val: Math.round(x.val * 10000) / 10000 }));
+
+  return { val, count: freq, exMonths, history };
 }
 
 exports.handler = async function(event) {
@@ -165,7 +137,7 @@ exports.handler = async function(event) {
   try {
     const { codes } = JSON.parse(event.body || '{}');
     const dividends = {};
-    const months = {};
+    const exMonths = {};
     const counts = {};
     const history = {};
     const errors = {};
@@ -175,23 +147,17 @@ exports.handler = async function(event) {
 
     await runWithConcurrency(codes || [], async ({ code, market }) => {
       try {
-        if (market === 'us') {
-          const { val, count, history: h } = await withRetry(() => fetchDividendUs(code), maxAttempts, deadline);
-          dividends[code] = val; // 0も含めて「取得成功」
-          counts[code] = count;
-          if (h && h.length) history[code] = h;
-        } else {
-          const { val, month, history: h } = await withRetry(() => fetchDividendJp(code), maxAttempts, deadline);
-          dividends[code] = val; // 0も含めて「取得成功」
-          if (month != null) months[code] = month;
-          if (h && h.length) history[code] = h;
-        }
+        const r = await withRetry(() => fetchDividend(code, market), maxAttempts, deadline);
+        dividends[code] = r.val; // 0も含めて「取得成功」（無配と確定）
+        counts[code] = r.count;
+        if (r.exMonths && r.exMonths.length) exMonths[code] = r.exMonths;
+        if (r.history && r.history.length) history[code] = r.history;
       } catch (e) {
         errors[code] = e.message;
       }
     }, concurrency);
 
-    return { statusCode: 200, headers, body: JSON.stringify({ dividends, months, counts, history, errors }) };
+    return { statusCode: 200, headers, body: JSON.stringify({ dividends, exMonths, counts, history, errors }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ error: e.message }) };
   }
