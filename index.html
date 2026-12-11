@@ -37,6 +37,8 @@ h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em;}
 .actions-row{display:flex;gap:8px;margin:12px 16px 0;}
 .action-btn{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px;font-weight:600;text-align:center;}
 .action-btn .lu{display:block;color:var(--sub);font-size:10px;margin-top:2px;font-weight:400;}
+.refetch-row{text-align:right;margin:6px 16px 0;}
+.refetch-row a{color:var(--sub);font-size:11px;text-decoration:underline;}
 
 .section-title{display:flex;justify-content:space-between;align-items:center;margin:22px 16px 8px;}
 .section-title h2{font-size:14px;margin:0;color:var(--sub);font-weight:600;}
@@ -89,6 +91,28 @@ h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em;}
 .settings-link{text-align:center;margin:28px 0 10px;}
 .settings-link a{color:var(--sub);font-size:12px;text-decoration:underline;margin:0 10px;}
 .csv-note{font-size:11px;color:var(--sub);line-height:1.6;margin-bottom:8px;}
+
+/* ファイル選択をボタン風に */
+.file-btn{display:block;width:100%;text-align:center;cursor:pointer;}
+.file-btn input[type=file]{display:none;}
+.field label.file-btn{font-size:14px;margin-bottom:0;}
+.field label.file-btn.btn-primary{color:#06130c;}
+.field label.file-btn.btn-secondary{color:var(--text);}
+
+/* 取り込みプレビュー */
+.pv-summary{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;}
+.pv-big{font-size:22px;font-weight:700;}
+.pv-big small{font-size:12px;color:var(--sub);font-weight:400;margin-left:4px;}
+.pv-line{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6;}
+.pv-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;}
+.pv-table th{text-align:left;color:var(--sub);font-weight:400;font-size:11px;padding:4px 6px;border-bottom:1px solid var(--line);}
+.pv-table td{padding:5px 6px;border-bottom:1px solid var(--line);}
+.pv-table td.num{text-align:right;}
+.pv-warn{background:var(--jpdim);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--warn);line-height:1.6;margin-bottom:12px;}
+.pv-skip{font-size:11px;color:var(--sub);margin-top:8px;line-height:1.6;}
+.undo-bar{margin:10px 16px 0;padding:10px 12px;background:var(--card);border:1px solid var(--warn);border-radius:10px;display:none;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--sub);}
+.undo-bar.show{display:flex;}
+.undo-bar button{background:none;border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;}
 </style>
 </head>
 <body>
@@ -114,6 +138,12 @@ h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em;}
 
 <div class="actions-row">
   <button class="action-btn" onclick="updateAllDividends()" id="bulkdiv-btn">配当を自動更新<span class="lu" id="bulkdiv-status">未更新</span></button>
+</div>
+<div class="refetch-row"><a href="#" onclick="forceUpdateDividends();return false;">すべて取り直す</a></div>
+
+<div class="undo-bar" id="undo-bar">
+  <span id="undo-text">取り込み前の状態に戻せます</span>
+  <button onclick="undoImport()">元に戻す</button>
 </div>
 
 <div class="section-title">
@@ -206,24 +236,45 @@ h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em;}
     </div>
     <div class="field">
       <label>バックアップから復元</label>
-      <input type="file" id="import-file" accept="application/json" onchange="importBackup(this)">
+      <label class="btn btn-secondary file-btn">ファイルを選ぶ（JSON）
+        <input type="file" id="import-file" accept="application/json" onchange="importBackup(this)">
+      </label>
     </div>
     <div class="field" style="border-top:1px solid var(--line);padding-top:16px;">
       <label>銘柄をCSVでまとめて登録</label>
       <div class="csv-note">
-        見出し行：銘柄名,証券コード,市場,株数,メモ<br>
-        市場は「日本株」または「米国株」。配当額は自動更新か手入力で後から入れてください。<br>
-        証券コード（無ければ銘柄名）が一致する銘柄は上書き、無ければ追加。
+        証券会社からダウンロードしたCSV（楽天証券・SBI証券など）をそのまま選べます。<br>
+        列の見出しから「銘柄名・コード・株数」を自動で読み取り、株式以外（債券・投資信託・預り金）は除きます。<br>
+        登録前に内容を確認する画面が出ます。配当額は後から自動更新で入ります。
       </div>
-      <button class="btn btn-secondary" style="width:100%;margin-bottom:8px;" onclick="downloadCsvTemplate()">CSVのひな形をダウンロード</button>
-      <input type="file" id="import-csv" accept=".csv,text/csv" onchange="importCSV(this)">
+      <label class="btn btn-primary file-btn" style="margin-bottom:8px;">CSVファイルを選ぶ
+        <input type="file" id="import-csv" accept=".csv,text/csv" onchange="importCSV(this)">
+      </label>
+      <button class="btn btn-secondary" style="width:100%" onclick="downloadCsvTemplate()">手入力用のひな形CSVをダウンロード</button>
     </div>
     <div class="field">
       <label>銘柄をCSVで書き出す</label>
       <button class="btn btn-secondary" style="width:100%" onclick="exportCSV()">CSVに書き出す</button>
     </div>
+    <div class="field" style="border-top:1px solid var(--line);padding-top:16px;">
+      <label>登録した銘柄をすべて消す</label>
+      <div class="csv-note">削除したあと画面上部の「元に戻す」で戻せますが、念のため先にバックアップの保存をおすすめします。</div>
+      <button class="btn btn-danger" style="width:100%" onclick="clearAllStocks()">全件削除</button>
+    </div>
     <div class="sheet-actions">
       <button class="btn btn-secondary" onclick="closeModal('backup-overlay')">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- CSV import preview -->
+<div class="overlay" id="preview-overlay" onclick="closeOut(event,'preview-overlay')">
+  <div class="sheet">
+    <h3>取り込む内容の確認</h3>
+    <div id="preview-body"></div>
+    <div class="sheet-actions" id="preview-actions">
+      <button class="btn btn-secondary" onclick="closeModal('preview-overlay')">キャンセル</button>
+      <button class="btn btn-primary" id="preview-ok" onclick="confirmImport()">この内容で登録</button>
     </div>
   </div>
 </div>
@@ -272,7 +323,10 @@ function render(){
     const annual = annualYen(s);
     const perShare = perShareDiv(s);
     const unit = s.market==='us' ? '$'+perShare.toFixed(2) : '¥'+Math.round(perShare);
-    const settle = s.settlementMonth ? `${s.settlementMonth}月期` : '';
+    const em = s.exMonths || [];
+    const settle = em.length && em.length<=2 ? `権利確定 ${em.join('・')}月`
+                 : em.length ? `年${em.length}回`
+                 : s.settlementMonth ? `${s.settlementMonth}月期` : '';
     return `<div class="stock-card" onclick="openStockModal('${s.id}')">
       <div class="stock-top">
         <div class="stock-name-wrap">
@@ -423,7 +477,20 @@ function onFxChange(v){
   save(); render();
 }
 
-/* ---------- auto-fetch (dividend) ---------- */
+/* ---------- auto-fetch (dividend) ----------
+   取得元は Yahoo Finance（日本株・米国株とも実績ベース）。
+   一度取った銘柄は CACHE_DAYS 日ぶん取りに行かない。配当は年1〜2回しか変わらないため。
+---------------------------------------------- */
+const CACHE_KEY = 'divNote_v2_cache';
+const CACHE_DAYS = 7;
+function loadCache(){ try{ return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; }catch(e){ return {}; } }
+function saveCache(c){ try{ localStorage.setItem(CACHE_KEY, JSON.stringify(c)); }catch(e){} }
+function cacheKey(r){ return (r.market==='us'?'us':'jp') + ':' + r.code; }
+function cacheFresh(entry){
+  if(!entry || entry.val==null || !entry.at) return false;
+  return (Date.now() - entry.at) < CACHE_DAYS*24*3600*1000;
+}
+
 async function fetchDividendsBatch(codes){
   const res = await fetch('/.netlify/functions/get-dividends', {
     method:'POST',
@@ -431,51 +498,81 @@ async function fetchDividendsBatch(codes){
     body: JSON.stringify({codes})
   });
   const data = await res.json();
-  return { dividends:data.dividends||{}, months:data.months||{}, counts:data.counts||{}, errors:data.errors||{} };
+  return { dividends:data.dividends||{}, exMonths:data.exMonths||{}, counts:data.counts||{}, errors:data.errors||{} };
 }
-async function updateAllDividends(){
+function applyDividend(r, val, exMonths){
+  r.periods = [{id:uid(), label:'年間配当（自動取得）', div:val}];
+  if(exMonths && exMonths.length) r.exMonths = exMonths;
+  r.divFailed = false;
+}
+async function updateAllDividends(force){
   const btn = document.getElementById('bulkdiv-btn');
   const statusEl = document.getElementById('bulkdiv-status');
   const rows = state.stocks.filter(r=>r.code);
-  if(!rows.length){ alert('証券コード登録済みの銘柄がありません。'); return; }
+  if(!rows.length){ alert('証券コード・ティッカーが入った銘柄がありません。'); return; }
   btn.disabled = true;
   statusEl.textContent = '取得中...';
   try{
-    const maxRounds = 4;
-    let pending = rows.map(r=>({code:r.code, market:r.market}));
-    const allDiv={}, allMonths={}, allErrors={};
-    for(let round=1; round<=maxRounds && pending.length; round++){
-      statusEl.textContent = round===1 ? '取得中...' : `再試行中(${round-1}/${maxRounds-1})...`;
-      const {dividends,months,errors} = await fetchDividendsBatch(pending);
-      Object.assign(allDiv, dividends);
-      Object.assign(allMonths, months);
-      Object.assign(allErrors, errors);
-      pending = pending.filter(c=>!(c.code in dividends));
-      if(pending.length && round<maxRounds) await new Promise(r=>setTimeout(r,1500));
-    }
-    let updated=0, skipped=0;
+    const cache = loadCache();
+
+    // 保存済みで新しいものは通信せずそのまま使う
+    let fromCache = 0;
+    const need = [];
     rows.forEach(r=>{
-      const v = allDiv[r.code];
-      if(v!=null){
-        r.periods = [{id:uid(), label:'年間配当（自動取得）', div:v}];
-        if(r.market==='jp' && allMonths[r.code]!=null) r.settlementMonth = allMonths[r.code];
-        r.divFailed = false;
-        updated++;
+      const hit = cache[cacheKey(r)];
+      if(!force && cacheFresh(hit)){
+        applyDividend(r, hit.val, hit.exMonths);
+        fromCache++;
       }else{
-        r.divFailed = true;
-        skipped++;
+        need.push(r);
       }
     });
+
+    let updated=0, failed=0;
+    if(need.length){
+      const maxRounds = 3;
+      let pending = need.map(r=>({code:r.code, market:r.market}));
+      const allDiv={}, allEx={};
+      for(let round=1; round<=maxRounds && pending.length; round++){
+        statusEl.textContent = round===1 ? `取得中...(${need.length}件)` : `再試行中(${round-1}/${maxRounds-1})...`;
+        const {dividends, exMonths} = await fetchDividendsBatch(pending);
+        Object.assign(allDiv, dividends);
+        Object.assign(allEx, exMonths);
+        pending = pending.filter(c=>!(c.code in dividends));
+        if(pending.length && round<maxRounds) await new Promise(r=>setTimeout(r,1500));
+      }
+      need.forEach(r=>{
+        const v = allDiv[r.code];
+        if(v!=null){
+          applyDividend(r, v, allEx[r.code]);
+          cache[cacheKey(r)] = {val:v, exMonths:allEx[r.code]||r.exMonths||[], at:Date.now()};
+          updated++;
+        }else{
+          r.divFailed = true;
+          failed++;
+        }
+      });
+      saveCache(cache);
+    }
+
     save(); render();
     const now = new Date();
     statusEl.textContent = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}更新`;
-    alert(skipped ? `${updated}銘柄を更新。${skipped}件は取得できませんでした（●印）。` : `全銘柄更新完了（${updated}銘柄）`);
+    const parts = [];
+    if(updated) parts.push(`${updated}銘柄を取得`);
+    if(fromCache) parts.push(`${fromCache}銘柄は保存済みを使用`);
+    if(failed) parts.push(`${failed}件は取得できず（●印）`);
+    alert(parts.join('\n') || '更新するものがありませんでした');
   }catch(e){
     console.error(e);
     statusEl.textContent = '取得失敗';
-    alert('配当データの取得に失敗しました。サーバー機能が未設置か、通信エラーの可能性があります。');
+    alert('配当データの取得に失敗しました。通信エラーか、取得元が一時的に応答していない可能性があります。');
   }
   btn.disabled = false;
+}
+function forceUpdateDividends(){
+  if(!confirm('保存済みのデータを使わず、すべて取り直します。よろしいですか？')) return;
+  updateAllDividends(true);
 }
 
 /* ---------- backup JSON ---------- */
@@ -495,6 +592,7 @@ function importBackup(input){
     try{
       const d = JSON.parse(e.target.result);
       if(!d || !Array.isArray(d.stocks)) throw new Error('形式が違います');
+      saveUndoPoint();
       state = Object.assign({goal:1000000,fxRate:155,stocks:[]}, d);
       save(); render();
       alert('復元しました');
@@ -505,7 +603,14 @@ function importBackup(input){
   input.value = '';
 }
 
-/* ---------- CSV ---------- */
+/* ---------- CSV ----------
+   証券会社のCSV（楽天・SBIなど）とひな形CSVの両方を読む。
+   1) 文字コードを判定（UTF-8 / Shift-JIS）
+   2) 見出し行を探す（1行目とは限らない。楽天は25行目）
+   3) 見出しの文字から列を割り当てる（位置では決めない）
+   4) 株式以外（債券・投資信託・預り金・為替）は除く
+   5) 登録前にプレビューを出す
+------------------------------- */
 const CSV_HEADER = '銘柄名,証券コード,市場,株数,メモ';
 function downloadCsvTemplate(){
   const sample = CSV_HEADER + '\n' +
@@ -545,55 +650,234 @@ function parseCSVLine(line){
   out.push(cur);
   return out.map(s=>s.trim());
 }
-function parseCSV(text){
-  text = text.replace(/^﻿/,'').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
-  const lines = text.split('\n').filter(l=>l.trim().length>0);
-  if(!lines.length) return [];
-  let start = 0;
-  if(/銘柄|名前|code|name/i.test(lines[0])) start = 1;
-  const rows=[];
-  for(let i=start;i<lines.length;i++){
-    const cols = parseCSVLine(lines[i]);
-    if(!cols[0]) continue;
-    const name = cols[0]||'';
-    const code = cols[1]||'';
-    const marketRaw = (cols[2]||'').trim();
-    const market = /米|us|USD/i.test(marketRaw) ? 'us' : 'jp';
-    const shares = parseFloat(cols[3])||0;
-    const note = cols[4]||'';
-    rows.push({name, code, market, shares, note});
+/* 1) 文字コードの判定 */
+function decodeCsvBytes(buf){
+  const b = new Uint8Array(buf);
+  if(b.length>=3 && b[0]===0xEF && b[1]===0xBB && b[2]===0xBF){
+    return new TextDecoder('utf-8').decode(buf.slice(3));
   }
-  return rows;
+  try{
+    return new TextDecoder('utf-8',{fatal:true}).decode(buf);
+  }catch(e){
+    try{ return new TextDecoder('shift_jis').decode(buf); }
+    catch(e2){ return new TextDecoder('utf-8').decode(buf); }
+  }
 }
+
+/* 2-3) 見出しの文字から列を割り当てる。上ほど優先（「銘柄コード」を「銘柄」より先に判定する） */
+const COL_DEFS = [
+  {key:'code',   words:['銘柄コード','証券コード','ティッカー','コード','ticker','symbol','code']},
+  {key:'shares', words:['保有数量','保有株数','株数','口数','数量','shares','quantity','qty']},
+  {key:'market', words:['種別','商品種別','市場','区分','market']},
+  {key:'note',   words:['メモ','備考','note','memo']},
+  {key:'name',   words:['銘柄名','ファンド名','商品名','銘柄','名称','name']},
+];
+function normHead(s){
+  return String(s==null?'':s)
+    .normalize('NFKC')
+    .replace(/[\s　]/g,'')
+    .toLowerCase();
+}
+function detectColumns(cols){
+  const map = {};
+  for(let i=0;i<cols.length;i++){
+    const h = normHead(cols[i]);
+    if(!h) continue;
+    for(const def of COL_DEFS){
+      if(map[def.key]!=null) continue;
+      if(def.words.some(w=>h.includes(normHead(w)))){ map[def.key]=i; break; }
+    }
+  }
+  return map;
+}
+function findHeader(rows){
+  const limit = Math.min(rows.length, 80);
+  for(let i=0;i<limit;i++){
+    const map = detectColumns(rows[i]);
+    if(map.name!=null && (map.shares!=null || map.code!=null)) return {index:i, map};
+  }
+  return null;
+}
+
+/* 4) 株式かどうか / 日米の判定 */
+function isStockKind(kind){
+  if(!kind) return true;                 // 種別の列が無いCSVは全部通す
+  return /株|etf|reit/.test(normHead(kind));
+}
+function marketOf(kind, code){
+  const k = normHead(kind);
+  if(k){
+    if(/米|us/.test(k)) return 'us';
+    if(/国内|日本|jp|東証/.test(k)) return 'jp';
+  }
+  const c = normHead(code);
+  if(/^[0-9]{4}[a-z]?$/.test(c)) return 'jp';
+  if(/^[a-z.\-]{1,6}$/.test(c)) return 'us';
+  return 'jp';
+}
+function csvNum(v){
+  const s = normHead(v).replace(/,/g,'').replace(/[^0-9.\-]/g,'');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+/* CSV全体を読んで、取り込む行・除外した行を返す */
+function parseCsvFile(text){
+  text = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  const lines = text.split('\n').filter(l=>l.trim().length>0);
+  const rows = lines.map(parseCSVLine);
+  const hd = findHeader(rows);
+  if(!hd) return {ok:false, reason:'header'};
+  const get = (r,k)=> (hd.map[k]!=null && hd.map[k]<r.length) ? String(r[hd.map[k]]).trim() : '';
+  const out=[], skipped=[];
+  for(let i=hd.index+1;i<rows.length;i++){
+    const r = rows[i];
+    const name = get(r,'name');
+    if(!name || name.startsWith('■')) continue;
+    const kind = get(r,'market');
+    const code = get(r,'code');
+    if(!isStockKind(kind)){ skipped.push({name, kind}); continue; }
+    out.push({
+      name, code,
+      market: marketOf(kind, code),
+      shares: csvNum(get(r,'shares')),
+      note: get(r,'note')
+    });
+  }
+  return {ok:true, rows:out, skipped, headerLine:hd.index+1, totalLines:lines.length, cols:hd.map};
+}
+
+/* 5) プレビュー */
+let pendingImport = null;
 function importCSV(input){
   const file = input.files[0]; if(!file) return;
   const reader = new FileReader();
   reader.onload = e=>{
-    let rows;
-    try{ rows = parseCSV(e.target.result); }
-    catch(err){ alert('CSVの読み込みに失敗しました: '+err.message); return; }
-    if(!rows.length){ alert('読み込める行がありませんでした'); return; }
-    let added=0, updated=0;
-    rows.forEach(r=>{
-      let match=null;
-      if(r.code) match = state.stocks.find(s=>s.code && s.code===r.code);
-      if(!match) match = state.stocks.find(s=>s.name===r.name && (!r.code || !s.code));
-      if(match){
-        match.name=r.name; match.code=r.code; match.market=r.market;
-        match.shares=r.shares; match.note=r.note;
-        if(!match.periods || !match.periods.length) match.periods = defPeriods(r.market);
-        updated++;
-      }else{
-        state.stocks.push({id:uid(), name:r.name, code:r.code, market:r.market, shares:r.shares, note:r.note, settlementMonth:null, periods:defPeriods(r.market), divFailed:false});
-        added++;
-      }
-    });
-    save(); render();
-    alert(`追加 ${added}件・更新 ${updated}件`);
-    closeModal('backup-overlay');
+    let res;
+    try{ res = parseCsvFile(decodeCsvBytes(e.target.result)); }
+    catch(err){ alert('CSVの読み込みに失敗しました：' + err.message); return; }
+    showImportPreview(res, file.name);
   };
-  reader.readAsText(file);
+  reader.onerror = ()=> alert('ファイルを読み込めませんでした');
+  reader.readAsArrayBuffer(file);
   input.value='';
+}
+function showImportPreview(res, fileName){
+  const body = document.getElementById('preview-body');
+  const okBtn = document.getElementById('preview-ok');
+  pendingImport = null;
+
+  if(!res.ok || !res.rows.length){
+    okBtn.style.display='none';
+    const msg = !res.ok
+      ? '見出し行（列の名前が並んだ行）が見つかりませんでした。'
+      : '取り込める銘柄がありませんでした。';
+    body.innerHTML = `<div class="pv-warn">${msg}</div>
+      <div class="pv-line">証券会社の「保有商品一覧」のCSVか、「手入力用のひな形CSV」をお使いください。
+      ひな形の見出しは <b>銘柄名,証券コード,市場,株数,メモ</b> です。</div>`;
+    document.getElementById('preview-overlay').classList.add('open');
+    return;
+  }
+
+  okBtn.style.display='';
+  pendingImport = res.rows;
+  const jp = res.rows.filter(r=>r.market==='jp').length;
+  const us = res.rows.filter(r=>r.market==='us').length;
+  const noShares = res.rows.filter(r=>!r.shares).length;
+
+  const head = `<div class="pv-summary">
+      <div class="pv-big">${res.rows.length}<small>銘柄を取り込みます</small></div>
+      <div class="pv-line">日本株 ${jp}件 ・ 米国株 ${us}件<br>
+        ${escapeHtml(fileName||'')}（${res.totalLines}行中、${res.headerLine}行目を見出しとして読みました）</div>
+    </div>`;
+
+  const warn = noShares
+    ? `<div class="pv-warn">${noShares}件は株数が読み取れませんでした（0株で登録されます）。後から編集できます。</div>`
+    : '';
+
+  const sample = res.rows.slice(0,6).map(r=>`<tr>
+      <td>${r.market==='us'?'米':'日'}</td>
+      <td>${escapeHtml(r.code||'—')}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td class="num">${r.shares||0}</td>
+    </tr>`).join('');
+  const more = res.rows.length>6 ? `<div class="pv-line">ほか ${res.rows.length-6}件</div>` : '';
+
+  const skip = res.skipped.length
+    ? `<div class="pv-skip">株式ではないため除外：${res.skipped.length}件<br>${
+        res.skipped.slice(0,6).map(s=>escapeHtml((s.kind||'種別不明')+'／'+s.name)).join('<br>')
+      }${res.skipped.length>6 ? '<br>ほか '+(res.skipped.length-6)+'件' : ''}</div>`
+    : '';
+
+  body.innerHTML = head + warn +
+    `<table class="pv-table"><tr><th></th><th>コード</th><th>銘柄名</th><th class="num">株数</th></tr>${sample}</table>` +
+    more + skip +
+    `<div class="pv-line" style="margin-top:10px;">コード（無ければ銘柄名）が同じ銘柄は上書きします。すでに入っている配当額は消えません。</div>`;
+
+  document.getElementById('preview-overlay').classList.add('open');
+}
+function confirmImport(){
+  if(!pendingImport) return;
+  saveUndoPoint();
+  let added=0, updated=0;
+  pendingImport.forEach(r=>{
+    let match=null;
+    if(r.code) match = state.stocks.find(s=>s.code && s.code===r.code);
+    if(!match) match = state.stocks.find(s=>s.name===r.name && (!r.code || !s.code));
+    if(match){
+      match.name=r.name; match.code=r.code; match.market=r.market;
+      match.shares=r.shares;
+      if(r.note) match.note=r.note;
+      if(!match.periods || !match.periods.length) match.periods = defPeriods(r.market);
+      updated++;
+    }else{
+      state.stocks.push({id:uid(), name:r.name, code:r.code, market:r.market, shares:r.shares, note:r.note, settlementMonth:null, periods:defPeriods(r.market), divFailed:false});
+      added++;
+    }
+  });
+  pendingImport = null;
+  save(); render();
+  closeModal('preview-overlay');
+  closeModal('backup-overlay');
+  alert(`追加 ${added}件・更新 ${updated}件\n「配当を自動更新」を押すと配当額が入ります。`);
+}
+
+/* ---------- 元に戻す / 全件削除 ---------- */
+const UNDO_KEY = 'divNote_v2_undo';
+function saveUndoPoint(){
+  try{ localStorage.setItem(UNDO_KEY, JSON.stringify(state)); }catch(e){}
+  refreshUndoBar();
+}
+function undoImport(){
+  const raw = localStorage.getItem(UNDO_KEY);
+  if(!raw) return;
+  if(!confirm('取り込む前の状態に戻します。よろしいですか？')) return;
+  try{
+    state = Object.assign({goal:1000000,fxRate:155,stocks:[]}, JSON.parse(raw));
+    localStorage.removeItem(UNDO_KEY);
+    save(); render(); refreshUndoBar();
+  }catch(e){ alert('戻せませんでした'); }
+}
+function refreshUndoBar(){
+  const bar = document.getElementById('undo-bar');
+  if(!bar) return;
+  const raw = localStorage.getItem(UNDO_KEY);
+  if(raw){
+    let n = 0;
+    try{ n = (JSON.parse(raw).stocks||[]).length; }catch(e){}
+    document.getElementById('undo-text').textContent = `取り込み前（${n}銘柄）の状態に戻せます`;
+    bar.classList.add('show');
+  }else{
+    bar.classList.remove('show');
+  }
+}
+function clearAllStocks(){
+  if(!state.stocks.length){ alert('登録されている銘柄はありません'); return; }
+  if(!confirm(`登録済みの ${state.stocks.length}銘柄をすべて削除します。よろしいですか？\n（削除後、画面上部の「元に戻す」で戻せます）`)) return;
+  saveUndoPoint();
+  state.stocks = [];
+  save(); render();
+  closeModal('backup-overlay');
 }
 
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
@@ -601,6 +885,7 @@ function closeOut(e,id){ if(e.target===document.getElementById(id)) closeModal(i
 
 load();
 render();
+refreshUndoBar();
 </script>
 </body>
 </html>
