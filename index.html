@@ -74,6 +74,8 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .section-title{display:flex;justify-content:space-between;align-items:center;margin:22px 16px 8px;}
 .section-title h2{font-size:14px;margin:0;color:var(--sub);font-weight:600;}
 
+#stock-count-label{display:flex;align-items:center;gap:5px;}
+#stock-count-label .flag:not(:first-child){margin-left:9px;}
 .stock-list{margin:0 16px;display:flex;flex-direction:column;gap:8px;}
 .stock-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;}
 .stock-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}
@@ -215,7 +217,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
     </div>
     <div class="field">
       <label>メモ</label>
-      <input type="text" id="f-note" placeholder="任意">
+      <input type="text" id="f-note">
     </div>
     <div class="sheet-actions">
       <button class="btn btn-secondary" onclick="closeModal('stock-overlay')">キャンセル</button>
@@ -274,7 +276,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.16</div>
+    <div class="app-ver">ver 2026.12.16b</div>
   </div>
 </div>
 
@@ -353,7 +355,8 @@ function render(){
 
   const list = document.getElementById('stock-list');
   const empty = document.getElementById('empty-msg');
-  document.getElementById('stock-count-label').textContent = state.stocks.length ? `${state.stocks.length}件` : '';
+  const usN = state.stocks.filter(s=>s.market==='us').length;
+  document.getElementById('stock-count-label').innerHTML = state.stocks.length ? `${FLAG_JP}${state.stocks.length-usN}銘柄${FLAG_US}${usN}銘柄` : '';
   if(!state.stocks.length){ list.innerHTML=''; empty.style.display='block'; return; }
   empty.style.display='none';
   list.innerHTML = state.stocks.slice().sort(stockOrder).map(s=>{
