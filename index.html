@@ -107,9 +107,8 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .exm-val{font-size:15px;padding:2px 0;}
 .stock-sub{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--sub);}
 .fail-dot{color:var(--danger);}
-.irr-mark{color:var(--warn);}
+.irr-mark{color:var(--warn);flex:none;font-size:13px;}
 .irr-box{margin-top:12px;padding:10px 12px;border:1px solid var(--warn);background:var(--jpdim);border-radius:10px;font-size:12px;line-height:1.6;color:var(--warn);}
-.irr-box.done{border-color:var(--line);background:none;color:var(--sub);}
 .irr-btn{display:block;margin:8px 0 0 auto;padding:7px 12px;font-size:12px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;}
 .irr-box div+div{margin-top:6px;}
 
@@ -272,7 +271,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>過去の配当</dt>
       <dd>銘柄情報に、1株あたりの配当を1月〜12月の年ごとに10年分、1回ごとの金額で出します（例：30/30円）。年は権利落ち日で決めます。今年の分は、権利落ち日を過ぎた回だけが入ります。赤い回は、いまの年間配当の計算に使っている回です。年に5回以上払う銘柄は合計と回数を出します。</dd>
       <dt>⚠印</dt>
-      <dd>配当の並びにいつもと違う点がある銘柄です。いつもと違う時期の配当（特別配当など）、配当回数の変更、金額の急な変化を見つけたときに付きます。計算はそのままで、銘柄情報に理由が出ます。問題がなければ「確認済みにする」で印を消せます。別の違いが見つかると、また付きます。日本株の記念配当は普通配当と同じ日に合わせた金額で払われることが多く、見分けられない場合があります。</dd>
+      <dd>配当の並びにいつもと違う点がある銘柄です。いつもと違う時期の配当（特別配当など）、配当回数の変更、金額の急な変化を見つけたときに付きます。計算はそのままで、銘柄情報に理由が出ます。「確認済みにする」を押すと印と理由が消え、同じ内容では出なくなります（戻せません）。違う内容なら、また付きます。日本株の記念配当は普通配当と同じ日に合わせた金額で払われることが多く、見分けられない場合があります。</dd>
       <dt>●印</dt>
       <dd>配当を取得できなかった銘柄です。年間配当の合計には0円で入ります。次の「配当確認」でもう一度取りに行きます。</dd>
       <dt>税引前・税引後</dt>
@@ -281,7 +280,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.16d</div>
+    <div class="app-ver">ver 2026.12.16e</div>
   </div>
 </div>
 
@@ -373,9 +372,9 @@ function render(){
       <div class="stock-top">
         <div class="stock-name-wrap">
           ${s.market==='us'?FLAG_US:FLAG_JP}${brokerTag(s)}
-          <span class="stock-name">${escapeHtml(s.name||'(無題)')}</span>
+          <span class="stock-name">${escapeHtml(s.name||'(無題)')}</span>${irrOpen(s).length?'<span class="irr-mark">⚠</span>':''}
         </div>
-        <div class="stock-annual">${fmtYen(annual)}${irrOpen(s).length?'<span class="irr-mark"> ⚠</span>':''}${s.divFailed?'<span class="fail-dot"> ●</span>':''}</div>
+        <div class="stock-annual">${fmtYen(annual)}${s.divFailed?'<span class="fail-dot"> ●</span>':''}</div>
       </div>
       <div class="stock-sub">
         <span>${s.shares||0}株 ・ 1株${unit}/年</span>
@@ -405,21 +404,20 @@ function renderYearly(s){
     return `<div class="yr-row"><span class="yr-y">${x.y}</span><span class="yr-bar">${segs}</span><span class="yr-v">${txt}</span></div>`;
   }).join('');
 }
-/* ⚠印の確認済み。irrOk に確認した理由の文をそのまま控え、同じ理由なら印を出さない。
-   理由が変わったり増えたりすると控えと一致しなくなり、⚠印がまた付く */
+/* ⚠印の確認済み。irrOk に確認した理由の文をそのまま控え、同じ内容は取り直しやCSVの入れ替えのあとも出さない。
+   内容が違えば控えと一致しないので、⚠印がまた付く */
 function irrOpen(s){ const ok = s.irrOk||[]; return (s.irregular||[]).filter(t=>!ok.includes(t)); }
 function renderIrr(s){
-  const irr = s.irregular||[], open = irrOpen(s);
+  const open = irrOpen(s);
   const el = document.getElementById('v-irr');
-  el.style.display = irr.length ? '' : 'none';
-  el.classList.toggle('done', !open.length);
-  el.innerHTML = irr.map(t=>`<div>${open.includes(t)?'⚠':'✓'} ${escapeHtml(t)}</div>`).join('')
-    + `<button class="irr-btn" onclick="toggleIrrOk()">${open.length?'確認済みにする':'⚠印を戻す'}</button>`;
+  el.style.display = open.length ? '' : 'none';
+  el.innerHTML = open.map(t=>`<div>⚠ ${escapeHtml(t)}</div>`).join('')
+    + '<button class="irr-btn" onclick="setIrrOk()">確認済みにする</button>';
 }
-function toggleIrrOk(){
+function setIrrOk(){
   const s = state.stocks.find(x=>x.id===document.getElementById('edit-id').value);
   if(!s) return;
-  const ok = irrOpen(s).length ? (s.irregular||[]).slice() : [];
+  const ok = [...new Set([...(s.irrOk||[]), ...(s.irregular||[])])];
   state.stocks.forEach(x=>{ if(x===s || (s.code && x.code===s.code && x.market===s.market)) x.irrOk = ok.slice(); });  // 口座違いの同じ銘柄もそろえる
   save(); render(); renderIrr(s);
 }
