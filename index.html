@@ -67,9 +67,11 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .brand-logo .bl-t{font-size:23.5px;color:#aa003e;margin-right:4px;}
 .brand-logo .bl-s{font-size:13.5px;letter-spacing:.3em;margin-right:-.3em;color:#2d2d2b;}
 .app-ver{text-align:center;margin:8px 0 4px;font-size:11px;color:var(--sub);letter-spacing:.04em;}
-.goal-input-row{display:flex;gap:8px;}
+.goal-input-row{display:flex;gap:8px;align-items:flex-end;}
+.goal-cell{flex:1;min-width:0;}
+.goal-cell span{display:block;font-size:11px;color:var(--sub);margin-bottom:4px;}
 .goal-input-row .btn{flex:none;width:76px;padding:11px;}
-.action-btn.set-btn{flex:none;width:92px;display:flex;align-items:center;justify-content:center;}
+.action-btn.set-btn{flex:none;width:104px;white-space:nowrap;display:flex;align-items:center;justify-content:center;}
 
 .section-title{display:flex;justify-content:space-between;align-items:center;margin:22px 16px 8px;}
 .section-title h2{font-size:14px;margin:0;color:var(--sub);font-weight:600;}
@@ -181,7 +183,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 
 <div class="actions-row">
   <button class="action-btn" onclick="updateAllDividends()" id="bulkdiv-btn">配当確認<span class="lu" id="bulkdiv-status">未更新</span></button>
-  <button class="action-btn set-btn" onclick="openSettings()">設定/ガイド</button>
+  <button class="action-btn set-btn" onclick="openSettings()">設定／ガイド</button>
 </div>
 
 
@@ -192,7 +194,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 
 <div class="stock-list" id="stock-list"></div>
 <div class="empty" id="empty-msg" style="display:none;">
-  まだ銘柄が登録されていません。<br>「設定/ガイド」の「CSVの読み込み」から登録してください。
+  まだ銘柄が登録されていません。<br>「設定／ガイド」の「CSVの読み込み」から登録してください。
 </div>
 
 
@@ -230,7 +232,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 <div class="page" id="settings-page">
   <div class="page-head">
     <button class="back-btn" onclick="closeModal('settings-page')">‹ 戻る</button>
-    <h2>設定/ガイド</h2>
+    <h2>設定／ガイド</h2>
   </div>
   <div class="page-body">
     <div class="page-sec">CSVの読み込み</div>
@@ -245,7 +247,8 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
     <div class="field">
       <label>年間配当の目標額（円）</label>
       <div class="goal-input-row">
-        <input type="number" id="f-goal" inputmode="numeric">
+        <div class="goal-cell"><span>税引前</span><input type="number" id="f-goal" inputmode="numeric"></div>
+        <div class="goal-cell"><span>税引後</span><input type="number" id="f-goal-after" inputmode="numeric"></div>
         <button class="btn btn-primary" onclick="saveGoal()">保存</button>
       </div>
     </div>
@@ -271,12 +274,12 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>●印</dt>
       <dd>配当を取得できなかった銘柄です。年間配当の合計には0円で入ります。次の「配当確認」でもう一度取りに行きます。</dd>
       <dt>税引前・税引後</dt>
-      <dd>年間配当をタップで切り替え。日本株は20.315%、米国株は米国10%のあと20.315%を引きます。NISAは考えません。</dd>
+      <dd>年間配当をタップすると、目標といっしょに切り替わります。日本株は20.315%、米国株は米国10%のあと20.315%を引きます。NISAは考えません。</dd>
       <dt>為替レート</dt>
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.16b</div>
+    <div class="app-ver">ver 2026.12.16c</div>
   </div>
 </div>
 
@@ -346,8 +349,9 @@ function render(){
   const total = state.stocks.reduce((sum,s)=>sum+shownYen(s),0);
   document.getElementById('tax-label').textContent = afterTax ? '年間配当（税引後）' : '年間配当（税引前）';
   document.getElementById('annual-total').innerHTML = fmtYen(total) + ' <small>/年</small>';
-  document.getElementById('goal-amount').textContent = fmtYen(state.goal);
-  const pct = state.goal>0 ? Math.min(100, total/state.goal*100) : 0;
+  const goal = afterTax ? goalAfterYen() : state.goal;
+  document.getElementById('goal-amount').textContent = fmtYen(goal);
+  const pct = goal>0 ? Math.min(100, total/goal*100) : 0;
   document.getElementById('goal-fill').style.width = pct + '%';
   document.getElementById('holding-count').innerHTML = `${state.stocks.length}<small>銘柄</small>`;
   document.getElementById('fx-rate').value = state.fxRate;
@@ -431,8 +435,11 @@ function saveStock(){
   closeModal('stock-overlay');
 }
 
-/* ---------- goal ---------- */
+/* ---------- goal ----------
+   goal＝税引前の目標、goalAfter＝税引後の目標。goalAfter が無い古いデータは goal と同じ額とみなす */
+function goalAfterYen(){ return state.goalAfter==null ? state.goal : state.goalAfter; }
 function saveGoal(){
+  state.goalAfter = parseFloat(document.getElementById('f-goal-after').value)||0;
   state.goal = parseFloat(document.getElementById('f-goal').value)||0;
   save(); render();
   closeModal('settings-page');
@@ -588,6 +595,7 @@ async function updateFx(force){
 /* ---------- backup JSON ---------- */
 function openSettings(){
   document.getElementById('f-goal').value = state.goal;
+  document.getElementById('f-goal-after').value = goalAfterYen();
   document.getElementById('settings-page').classList.add('open');
 }
 function exportBackup(){
@@ -905,7 +913,7 @@ const UNDO_KIND_KEY = 'divNote_v2_undoKind';
 const UNDO_LABEL = {csv:'CSV読み込み前', clear:'全件削除前', restore:'データ復元前'};
 function undoLabel(){
   let k = null; try{ k = localStorage.getItem(UNDO_KIND_KEY); }catch(e){}
-  return UNDO_LABEL[k] || '直前の操作の前';
+  return UNDO_LABEL[k] || '直前の操作前';
 }
 function saveUndoPoint(kind){
   try{ localStorage.setItem(UNDO_KEY, JSON.stringify(state)); localStorage.setItem(UNDO_KIND_KEY, kind||''); }catch(e){}
@@ -914,9 +922,7 @@ function saveUndoPoint(kind){
 function undoImport(){
   const raw = localStorage.getItem(UNDO_KEY);
   if(!raw) return;
-  let n = 0;
-  try{ n = (JSON.parse(raw).stocks||[]).length; }catch(e){}
-  if(!confirm(`${undoLabel()}の状態（${n}銘柄）に戻します。よろしいですか？`)) return;
+  if(!confirm(`${undoLabel()}の状態に戻します。よろしいですか？`)) return;
   try{
     state = Object.assign({goal:1000000,fxRate:155,stocks:[]}, JSON.parse(raw));
     localStorage.removeItem(UNDO_KEY); localStorage.removeItem(UNDO_KIND_KEY);
@@ -928,9 +934,6 @@ function refreshUndoBar(){
   if(!bar) return;
   const raw = localStorage.getItem(UNDO_KEY);
   if(raw){
-    let n = 0;
-    try{ n = (JSON.parse(raw).stocks||[]).length; }catch(e){}
-    bar.textContent = `元に戻す（${undoLabel()}・${n}銘柄）`;
     bar.style.display = '';
   }else{
     bar.style.display = 'none';
