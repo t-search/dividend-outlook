@@ -23,6 +23,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;}
 body{padding-bottom:84px;}
+body.locked{position:fixed;left:0;right:0;}
+body.locked header{position:relative;}
 header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--bg) 70%,transparent);padding:14px 16px 6px;}
 h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:8px;}
 h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
@@ -50,7 +52,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .action-btn{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px;font-weight:600;text-align:center;}
 .action-btn#bulkdiv-btn{display:flex;align-items:center;justify-content:center;gap:10px;}
 .action-btn .lu{color:var(--sub);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;}
-.page{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;overflow-y:auto;}
+.page{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;overflow-y:auto;overscroll-behavior:contain;}
 .page.open{display:block;}
 .page-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:14px 16px 10px;background:var(--bg);border-bottom:1px solid var(--line);}
 .page-head h2{margin:0;font-size:16px;}
@@ -117,7 +119,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:50;}
 .overlay.open{display:flex;}
-.sheet{background:var(--bg);width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;border-top:1px solid var(--line);}
+.sheet{background:var(--bg);width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line);}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;}
 .sheet .sheet-head h3{margin:0;}
 .sheet-back{background:none;border:none;color:#3dd68c;font-size:14px;padding:4px 2px;}
@@ -215,7 +217,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <div class="yr-box" id="v-yr-box">
         <div class="yr-title">過去の配当（1株あたり・1回ごと）</div>
         <div id="v-yr"></div>
-        <div class="yr-note"><b>赤</b>＝いまの年間配当の計算に使っている回</div>
+        <div class="yr-note"><b>赤</b>＝合計額を年間配当金額としています</div>
       </div>
     </div>
     <div class="field">
@@ -269,7 +271,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>年間配当の計算</dt>
       <dd>配当の間隔から年に何回払う銘柄かを決め、新しいほうからその回数分の実績を合計したものを1株あたりの年間配当とします（例：年2回で直近が97円と100円なら197円）。これに株数を掛け、米国株は為替レートで円にします。増配・減配は、実際に払われた（権利落ち日を過ぎた）時点で反映されます。</dd>
       <dt>過去の配当</dt>
-      <dd>銘柄情報に、1株あたりの配当を1月〜12月の年ごとに10年分、1回ごとの金額で出します（例：30/30円）。年は権利落ち日で決めます。今年の分は、権利落ち日を過ぎた回だけが入ります。赤い回は、いまの年間配当の計算に使っている回です。年に5回以上払う銘柄は合計と回数を出します。</dd>
+      <dd>銘柄情報に、1株あたりの配当を1月〜12月の年ごとに10年分、1回ごとの金額で出します（例：30/30円）。年は権利落ち日で決めます。今年の分は、権利落ち日を過ぎた回だけが入ります。赤い回の合計額を、年間配当金額としています。年に5回以上払う銘柄は合計と回数を出します。</dd>
       <dt>⚠印</dt>
       <dd>配当の並びにいつもと違う点がある銘柄です。いつもと違う時期の配当（特別配当など）、配当回数の変更、金額の急な変化を見つけたときに付きます。計算はそのままで、銘柄情報に理由が出ます。「確認済みにする」を押すと印と理由が消え、同じ内容では出なくなります（戻せません）。違う内容なら、また付きます。日本株の記念配当は普通配当と同じ日に合わせた金額で払われることが多く、見分けられない場合があります。</dd>
       <dt>●印</dt>
@@ -280,7 +282,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.16e</div>
+    <div class="app-ver">ver 2026.12.16f</div>
   </div>
 </div>
 
@@ -440,7 +442,7 @@ function openStockModal(id){
   document.getElementById('v-exm').textContent = em.length ? `${em.join('・')}月` : '';
   renderYearly(s);
   renderIrr(s);
-  document.getElementById('stock-overlay').classList.add('open');
+  openModal('stock-overlay');
 }
 /* 銘柄情報で直せるのはメモだけ（ほかはCSVとYahooから入る） */
 function saveStock(){
@@ -611,15 +613,28 @@ async function updateFx(force){
 function openSettings(){
   document.getElementById('f-goal').value = state.goal;
   document.getElementById('f-goal-after').value = goalAfterYen();
-  document.getElementById('settings-page').classList.add('open');
+  openModal('settings-page');
 }
-function exportBackup(){
+/* スマホは共有の画面（「ファイルに保存」など）を直接出す。ほかのアプリと同じ流れ。PCや、できないときはダウンロード。
+   title を付けると iPhone で余分なテキストファイルができるので、ファイルだけを渡す */
+async function exportBackup(){
+  const d = new Date(), p = n=>String(n).padStart(2,'0');
+  const name = `配当アウトルック_backup_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.json`;
   const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if(touch && navigator.canShare){
+    try{
+      const file = new File([blob], name, {type:'application/json'});
+      if(navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; }
+    }catch(e){
+      if(e && e.name==='AbortError') return;  // 共有の画面を閉じただけ
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const ds = new Date().toISOString().slice(0,10).replace(/-/g,'');
-  a.href=url; a.download=`配当アウトルック_backup_${ds}.json`; a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
 }
 function importBackup(input){
   const file = input.files[0]; if(!file) return;
@@ -850,7 +865,7 @@ function showImportPreview(res, fileName){
       : '取り込める株がありませんでした。';
     body.innerHTML = `<div class="pv-warn">${msg}</div>` + (res.ok ? skipHtml(res)
       : `<div class="pv-line">証券会社の「保有商品一覧」のCSVをお使いください。</div>`);
-    document.getElementById('preview-overlay').classList.add('open');
+    openModal('preview-overlay');
     return;
   }
 
@@ -887,7 +902,7 @@ function showImportPreview(res, fileName){
     more + skipHtml(res);
   pickBroker(res.broker);
 
-  document.getElementById('preview-overlay').classList.add('open');
+  openModal('preview-overlay');
 }
 /* 株式以外で除外したもの */
 function skipHtml(res){
@@ -963,7 +978,25 @@ function clearAllStocks(){
   closeModal('settings-page');
 }
 
-function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+/* 重なる画面が開いている間は後ろのトップ画面を止める。
+   iPhone は overflow:hidden だけでは止まらないことがあるので、body ごと固定し、閉じたら元の位置へ戻す */
+let lockY = null;
+function syncLock(){
+  const open = !!document.querySelector('.overlay.open,.page.open');
+  const b = document.body, h = document.querySelector('header');
+  if(open && lockY===null){
+    lockY = window.scrollY;
+    b.style.top = -lockY + 'px'; h.style.top = lockY + 'px';  // 見出しは画面の上に残す
+    b.classList.add('locked');
+  }else if(!open && lockY!==null){
+    const y = lockY; lockY = null;
+    b.classList.remove('locked');
+    b.style.top = ''; h.style.top = '';
+    window.scrollTo(0, y);
+  }
+}
+function openModal(id){ document.getElementById(id).classList.add('open'); syncLock(); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); syncLock(); }
 function closeOut(e,id){ if(e.target===document.getElementById(id)) closeModal(id); }
 
 load();
