@@ -34,7 +34,9 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .sum-label{font-size:12px;color:var(--sub);}
 .tax-tap{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;}
 .tax-tap .swap{margin-left:4px;opacity:.7;}
-.sum-value{font-size:26px;font-weight:700;margin-top:2px;}
+.sum-row{display:flex;justify-content:space-between;gap:10px;}
+.sum-row>div{white-space:nowrap;}
+.sum-value{font-size:26px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;}
 .sum-value small{font-size:13px;color:var(--sub);font-weight:400;margin-left:2px;}
 .goal-row{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:14px;}
 .goal-bar{height:8px;border-radius:5px;background:var(--line);margin-top:6px;overflow:hidden;}
@@ -60,6 +62,11 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 .guide{margin:0;font-size:12px;line-height:1.6;}
 .guide dt{font-weight:700;margin-top:10px;}
 .guide dd{margin:2px 0 0;color:var(--sub);}
+.brand-logo{text-decoration:none;background:#fff;border:1px solid var(--line);border-radius:12px;display:block;width:fit-content;margin:56px auto 8px;padding:5.85px 16px 6.85px;font-family:Arial,Helvetica,sans-serif;font-weight:700;line-height:1;}
+.brand-logo .bl-row{display:flex;align-items:baseline;justify-content:center;line-height:.82;border-bottom:1px solid #8a8a8a;}
+.brand-logo .bl-t{font-size:23.5px;color:#aa003e;margin-right:4px;}
+.brand-logo .bl-s{font-size:13.5px;letter-spacing:.3em;margin-right:-.3em;color:#2d2d2b;}
+.app-ver{text-align:center;margin:8px 0 4px;font-size:11px;color:var(--sub);letter-spacing:.04em;}
 .goal-input-row{display:flex;gap:8px;}
 .goal-input-row .btn{flex:none;width:76px;padding:11px;}
 .action-btn.set-btn{flex:none;width:92px;display:flex;align-items:center;justify-content:center;}
@@ -147,13 +154,18 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
 
 <header>
   <div class="top"><h1><img src="icons/icon-180.png" alt="">配当アウトルック</h1><span class="now" id="now"></span></div>
-  <div class="sub" id="holding-count">保有 0 銘柄</div>
 </header>
 
 <div class="summary">
-  <div class="tax-tap" onclick="toggleTax()">
-  <div class="sum-label"><span id="tax-label">年間配当（税引前・円換算）</span><span class="swap">⇄</span></div>
-  <div class="sum-value" id="annual-total">¥0</div>
+  <div class="sum-row">
+    <div class="tax-tap" onclick="toggleTax()">
+      <div class="sum-label"><span id="tax-label">年間配当（税引前）</span><span class="swap">⇄</span></div>
+      <div class="sum-value" id="annual-total">¥0</div>
+    </div>
+    <div>
+      <div class="sum-label">保有株式</div>
+      <div class="sum-value" id="holding-count">0<small>銘柄</small></div>
+    </div>
   </div>
   <div class="goal-row">
     <span>目標 <span id="goal-amount">¥1,000,000</span></span>
@@ -261,6 +273,8 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>為替レート</dt>
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
+    <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
+    <div class="app-ver">ver 2026.12.16</div>
   </div>
 </div>
 
@@ -328,12 +342,12 @@ function stockOrder(a,b){
 /* ---------- render ---------- */
 function render(){
   const total = state.stocks.reduce((sum,s)=>sum+shownYen(s),0);
-  document.getElementById('tax-label').textContent = afterTax ? '年間配当（税引後・円換算）' : '年間配当（税引前・円換算）';
+  document.getElementById('tax-label').textContent = afterTax ? '年間配当（税引後）' : '年間配当（税引前）';
   document.getElementById('annual-total').innerHTML = fmtYen(total) + ' <small>/年</small>';
   document.getElementById('goal-amount').textContent = fmtYen(state.goal);
   const pct = state.goal>0 ? Math.min(100, total/state.goal*100) : 0;
   document.getElementById('goal-fill').style.width = pct + '%';
-  document.getElementById('holding-count').textContent = `保有 ${state.stocks.length} 銘柄`;
+  document.getElementById('holding-count').innerHTML = `${state.stocks.length}<small>銘柄</small>`;
   document.getElementById('fx-rate').value = state.fxRate;
   showFxAt();
 
