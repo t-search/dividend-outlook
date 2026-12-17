@@ -267,7 +267,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>銘柄の登録・更新</dt>
       <dd>証券会社の「保有商品一覧」のCSVを取り込みます。売買のあとは新しいCSVを取り込み直してください。その証券会社の分が新しいCSVの内容に入れ替わり、売り切った銘柄はメモごと消えます。登録されるのは株だけで、投資信託や債券は除きます。どのファイルを選ぶかは利用者の責任です。</dd>
       <dt>配当の取得</dt>
-      <dd>Yahoo Finance に載っている、実際に払われた配当（実績）を使います。会社の予想は使いません。CSVを取り込むと自動で取りに行き、そのあと最新にするときは「配当確認」を押します。一度取った銘柄は7日間、保存した数字を使います。</dd>
+      <dd>Yahoo Finance に載っている、実際に払われた配当（実績）を使います。会社の予想は使いません。CSVを取り込むと自動で取りに行き、そのあと最新にするときは「配当確認」を押します。押すたびに全銘柄を取り直します。</dd>
       <dt>年間配当の計算</dt>
       <dd>配当の間隔から年に何回払う銘柄かを決め、新しいほうからその回数分の実績を合計したものを1株あたりの年間配当とします（例：年2回で直近が97円と100円なら197円）。これに株数を掛け、米国株は為替レートで円にします。増配・減配は、実際に払われた（権利落ち日を過ぎた）時点で反映されます。</dd>
       <dt>過去の配当</dt>
@@ -275,14 +275,14 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dt>⚠印</dt>
       <dd>配当の並びにいつもと違う点がある銘柄です。いつもと違う時期の配当（特別配当など）、配当回数の変更、金額の急な変化を見つけたときに付きます。計算はそのままで、銘柄情報に理由が出ます。「確認済みにする」を押すと印と理由が消え、同じ内容では出なくなります（戻せません）。違う内容なら、また付きます。日本株の記念配当は普通配当と同じ日に合わせた金額で払われることが多く、見分けられない場合があります。</dd>
       <dt>●印</dt>
-      <dd>配当を取得できなかった銘柄です。年間配当の合計には0円で入ります。次の「配当確認」でもう一度取りに行きます。</dd>
+      <dd>配当を取得できなかった銘柄です。前に取得した数字があればそのまま使い、なければ0円で計算します。次の「配当確認」でもう一度取りに行きます。</dd>
       <dt>税引前・税引後</dt>
       <dd>年間配当をタップすると、目標といっしょに切り替わります。日本株は20.315%、米国株は米国10%のあと20.315%を引きます。NISAは考えません。</dd>
       <dt>為替レート</dt>
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.16f</div>
+    <div class="app-ver">ver 2026.12.17</div>
   </div>
 </div>
 
@@ -469,17 +469,10 @@ function onFxChange(v){
 
 /* ---------- auto-fetch (dividend) ----------
    取得元は Yahoo Finance（日本株・米国株とも実績ベース）。
-   一度取った銘柄は CACHE_DAYS 日ぶん取りに行かない。配当は年1〜2回しか変わらないため。
+   「配当確認」とCSV取り込みのたびに、全銘柄を取り直す（2026-12-17 に7日間の制限を廃止）。
+   取れなかった銘柄は、前に取得した数字をそのまま残して●印を付ける。
 ---------------------------------------------- */
-const CACHE_KEY = 'divNote_v2_cache';
-const CACHE_DAYS = 7;
-function loadCache(){ try{ return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; }catch(e){ return {}; } }
-function saveCache(c){ try{ localStorage.setItem(CACHE_KEY, JSON.stringify(c)); }catch(e){} }
-function cacheKey(r){ return (r.market==='us'?'us':'jp') + ':' + r.code; }
-function cacheFresh(entry){
-  if(!entry || entry.val==null || !entry.at) return false;
-  return (Date.now() - entry.at) < CACHE_DAYS*24*3600*1000;
-}
+function stockKey(r){ return (r.market==='us'?'us':'jp') + ':' + r.code; }
 
 async function fetchDividendsBatch(codes){
   const res = await fetch('/.netlify/functions/get-dividends', {
@@ -503,14 +496,14 @@ function showDivAt(){
   const el = document.getElementById('bulkdiv-status');
   let at = null;
   try{ at = parseInt(localStorage.getItem(DIV_AT_KEY),10) || null; }catch(e){}
-  if(!at){ // この機能を入れる前に取得した分は、保存済みデータの一番新しい取得時刻を使う
-    try{ Object.values(loadCache()).forEach(c=>{ if(c && c.at && (!at || c.at>at)) at=c.at; }); }catch(e){}
+  if(!at){ // 更新日時の控えが無い古いデータは、以前の保存分（いまは書き込まない）の一番新しい取得時刻を使う
+    try{ Object.values(JSON.parse(localStorage.getItem('divNote_v2_cache'))||{}).forEach(c=>{ if(c && c.at && (!at || c.at>at)) at=c.at; }); }catch(e){}
   }
   if(!at){ el.textContent = '未更新'; return; }
   const d = new Date(at), p = n=>String(n).padStart(2,'0');
   el.textContent = `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())} 更新`;
 }
-async function updateAllDividends(force, head){
+async function updateAllDividends(head){
   const pre = head ? head + '\n\n' : '';  // CSV取り込み直後に呼ばれたときは、取り込み結果を先頭に出す
   const btn = document.getElementById('bulkdiv-btn');
   const statusEl = document.getElementById('bulkdiv-status');
@@ -520,56 +513,36 @@ async function updateAllDividends(force, head){
   btn.disabled = true;
   statusEl.textContent = '取得中...';
   try{
-    const cache = loadCache();
-
-    // 保存済みで新しいものは通信せずそのまま使う
-    let fromCache = 0;
-    const need = [];
+    let updated=0, failed=0;
+    const maxRounds = 3;
+    let pending = rows.filter((r,i)=>rows.findIndex(x=>stockKey(x)===stockKey(r))===i).map(r=>({code:r.code, market:r.market}));
+    const allDiv={}, allEx={}, allYr={}, allIr={};
+    for(let round=1; round<=maxRounds && pending.length; round++){
+      statusEl.textContent = round===1 ? `取得中...(${rows.length}件)` : `再試行中(${round-1}/${maxRounds-1})...`;
+      const {dividends, exMonths, yearly, irregular} = await fetchDividendsBatch(pending);
+      Object.assign(allDiv, dividends);
+      Object.assign(allEx, exMonths);
+      Object.assign(allYr, yearly);
+      Object.assign(allIr, irregular);
+      pending = pending.filter(c=>!(c.code in dividends));
+      if(pending.length && round<maxRounds) await new Promise(r=>setTimeout(r,1500));
+    }
     rows.forEach(r=>{
-      const hit = cache[cacheKey(r)];
-      if(!force && cacheFresh(hit) && hit.yearly && hit.irregular){  // 過去の配当年額・イレギュラー判定が無い古い保存分は取り直す
-        applyDividend(r, hit.val, hit.exMonths, hit.yearly, hit.irregular);
-        fromCache++;
+      const v = allDiv[r.code];
+      if(v!=null){
+        applyDividend(r, v, allEx[r.code], allYr[r.code]||[], allIr[r.code]||[]);
+        updated++;
       }else{
-        need.push(r);
+        r.divFailed = true;
+        failed++;
       }
     });
-
-    let updated=0, failed=0;
-    if(need.length){
-      const maxRounds = 3;
-      let pending = need.filter((r,i)=>need.findIndex(x=>cacheKey(x)===cacheKey(r))===i).map(r=>({code:r.code, market:r.market}));
-      const allDiv={}, allEx={}, allYr={}, allIr={};
-      for(let round=1; round<=maxRounds && pending.length; round++){
-        statusEl.textContent = round===1 ? `取得中...(${need.length}件)` : `再試行中(${round-1}/${maxRounds-1})...`;
-        const {dividends, exMonths, yearly, irregular} = await fetchDividendsBatch(pending);
-        Object.assign(allDiv, dividends);
-        Object.assign(allEx, exMonths);
-        Object.assign(allYr, yearly);
-        Object.assign(allIr, irregular);
-        pending = pending.filter(c=>!(c.code in dividends));
-        if(pending.length && round<maxRounds) await new Promise(r=>setTimeout(r,1500));
-      }
-      need.forEach(r=>{
-        const v = allDiv[r.code];
-        if(v!=null){
-          applyDividend(r, v, allEx[r.code], allYr[r.code]||[], allIr[r.code]||[]);
-          cache[cacheKey(r)] = {val:v, exMonths:allEx[r.code]||r.exMonths||[], yearly:allYr[r.code]||[], irregular:allIr[r.code]||[], at:Date.now()};
-          updated++;
-        }else{
-          r.divFailed = true;
-          failed++;
-        }
-      });
-      saveCache(cache);
-    }
 
     save(); render();
     if(updated){ try{ localStorage.setItem(DIV_AT_KEY, String(Date.now())); }catch(e){} }
     showDivAt();
     const parts = [];
     if(updated) parts.push(`${updated}銘柄を取得`);
-    if(fromCache) parts.push(`${fromCache}銘柄は保存済みを使用`);
     if(failed) parts.push(`${failed}件は取得できず（●印）`);
     alert(pre + (parts.join('\n') || '更新するものがありませんでした'));
   }catch(e){
@@ -933,8 +906,8 @@ function confirmImport(){
   save(); render();
   closeModal('preview-overlay');
   closeModal('settings-page');
-  // 取り込んだらそのまま配当確認へ（新しい銘柄と7日以上たった銘柄だけ取りに行く）
-  updateAllDividends(false, `取り込み：追加 ${added}件・更新 ${updated}件・削除 ${removed}件`);
+  // 取り込んだらそのまま配当確認へ（全銘柄を取り直す）
+  updateAllDividends(`取り込み：追加 ${added}件・更新 ${updated}件・削除 ${removed}件`);
 }
 
 /* ---------- 元に戻す / 全件削除 ---------- */
