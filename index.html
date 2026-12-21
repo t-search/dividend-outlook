@@ -282,7 +282,7 @@ h1 img{width:24px;height:24px;border-radius:6px;flex:none;}
       <dd>起動時（6時間ごと）と「配当確認」のときに自動で取得します。</dd>
     </dl>
     <a class="brand-logo" href="https://t-search.github.io/" target="_blank" rel="noopener" aria-label="T-SEARCH のホームページを開く"><span class="bl-row"><span class="bl-t">T</span><span class="bl-s">-SEARCH</span></span></a>
-    <div class="app-ver">ver 2026.12.17</div>
+    <div class="app-ver">ver 2026.12.21</div>
   </div>
 </div>
 
@@ -592,7 +592,7 @@ function openSettings(){
    title を付けると iPhone で余分なテキストファイルができるので、ファイルだけを渡す */
 async function exportBackup(){
   const d = new Date(), p = n=>String(n).padStart(2,'0');
-  const name = `配当アウトルック_backup_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.json`;
+  const name = '配当アウトルック_backup.json';   // 日付なしの決まった名前（2026-12-21）。同じ場所に保存すれば上書きで済む
   const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
   const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
   if(touch && navigator.canShare){
